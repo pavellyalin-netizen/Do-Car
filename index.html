@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Unicorn Calc Kids</title>
+    <style>
+      :root {
+        --bg-start: #ffd8f4;
+        --bg-end: #c5e8ff;
+        --accent: #9f7bff;
+        --accent-dark: #7b59d6;
+        --mint: #70d9be;
+        --text: #372c4f;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif;
+        background: radial-gradient(circle at top left, var(--bg-start), var(--bg-end));
+        color: var(--text);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 16px;
+      }
+      .app {
+        width: min(820px, 100%);
+        min-height: 90vh;
+        background: linear-gradient(170deg, #ffffffeb, #ffffffd5);
+        border-radius: 28px;
+        border: 5px solid #ffffff;
+        box-shadow: 0 18px 40px rgba(73, 43, 124, 0.25);
+        padding: 24px;
+        display: grid;
+        grid-template-rows: auto auto auto 1fr;
+        gap: 16px;
+      }
+      .app__header { text-align: center; }
+      .app__header h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.4rem); }
+      .app__header p { margin: 8px 0 0; font-size: clamp(1rem, 2vw, 1.15rem); }
+      .screen {
+        background: linear-gradient(145deg, #f7f3ff, #e4f7ff);
+        border-radius: 20px;
+        padding: 14px 16px;
+        border: 2px solid #fff;
+        min-height: 108px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .screen__history { margin: 0; font-size: 1rem; opacity: 0.75; min-height: 1.2em; }
+      .screen__display { margin: 8px 0 0; font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+      .toolbar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+      .tool,.key {
+        border: none; border-radius: 16px; padding: 14px 10px; font-size: 1.2rem; font-weight: 700; color: var(--text);
+        cursor: pointer; box-shadow: 0 8px 14px rgba(79, 49, 130, 0.15); transition: transform 0.08s ease, filter 0.08s ease;
+      }
+      .tool:active,.key:active { transform: scale(0.98); filter: brightness(0.95); }
+      .tool { background: linear-gradient(180deg, #ffe7f6, #ffd0ec); }
+      .keypad { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(64px, 1fr); gap: 10px; }
+      .key--number { background: linear-gradient(180deg, #ffffff, #f2edff); }
+      .key--operator { background: linear-gradient(180deg, var(--accent), var(--accent-dark)); color: #fff; }
+      .key--equals { background: linear-gradient(180deg, var(--mint), #4dbda2); color: #fff; grid-column: 1 / -1; }
+      .key--wide { grid-column: span 2; }
+      @media (max-width: 640px) {
+        .app { min-height: 100vh; border-radius: 20px; padding: 16px; }
+        .tool,.key { font-size: 1.05rem; border-radius: 14px; padding: 12px 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header class="app__header">
+        <h1>🦄 Unicorn Calc</h1>
+        <p>Детский многофункциональный калькулятор для iPad</p>
+      </header>
+
+      <section class="screen" aria-live="polite">
+        <p id="history" class="screen__history">Добро пожаловать!</p>
+        <p id="display" class="screen__display">0</p>
+      </section>
+
+      <section class="toolbar" aria-label="Панель быстрых функций">
+        <button class="tool" data-action="clear">Очистить</button>
+        <button class="tool" data-action="backspace">⌫</button>
+        <button class="tool" data-action="toggle-sign">±</button>
+        <button class="tool" data-action="percent">%</button>
+        <button class="tool" data-action="sqrt">√x</button>
+      </section>
+
+      <section class="keypad" aria-label="Клавиатура калькулятора">
+        <button class="key key--number" data-value="7">7</button>
+        <button class="key key--number" data-value="8">8</button>
+        <button class="key key--number" data-value="9">9</button>
+        <button class="key key--operator" data-action="divide">÷</button>
+        <button class="key key--number" data-value="4">4</button>
+        <button class="key key--number" data-value="5">5</button>
+        <button class="key key--number" data-value="6">6</button>
+        <button class="key key--operator" data-action="multiply">×</button>
+        <button class="key key--number" data-value="1">1</button>
+        <button class="key key--number" data-value="2">2</button>
+        <button class="key key--number" data-value="3">3</button>
+        <button class="key key--operator" data-action="subtract">−</button>
+        <button class="key key--number key--wide" data-value="0">0</button>
+        <button class="key key--number" data-value=".">,</button>
+        <button class="key key--operator" data-action="add">+</button>
+        <button class="key key--equals" data-action="equals">=</button>
+      </section>
+    </main>
+
+    <script>
+      const display = document.getElementById('display');
+      const historyEl = document.getElementById('history');
+      let current = '0';
+      let previous = null;
+      let operator = null;
+      let shouldResetCurrent = false;
+
+      function updateDisplay() { display.textContent = current.replace('.', ','); }
+      function setHistory(text) { historyEl.textContent = text; }
+      function symbolForOperator(op) { return { add: '+', subtract: '−', multiply: '×', divide: '÷' }[op]; }
+      function formatNumber(num) {
+        if (Number.isNaN(num) || !Number.isFinite(num)) return 'Ошибка';
+        return String(Number(num.toFixed(8))).replace('.', ',');
+      }
+      function calculate(a, b, op) {
+        switch (op) {
+          case 'add': return a + b;
+          case 'subtract': return a - b;
+          case 'multiply': return a * b;
+          case 'divide': return b === 0 ? NaN : a / b;
+          default: return b;
+        }
+      }
+      function inputDigit(value) {
+        if (shouldResetCurrent) { current = '0'; shouldResetCurrent = false; }
+        if (value === '.') {
+          if (!current.includes('.')) current += '.';
+        } else if (current === '0') current = value;
+        else current += value;
+        updateDisplay();
+      }
+      function applyOperator(nextOperator) {
+        const currentNumber = Number(current);
+        if (previous === null) previous = currentNumber;
+        else if (operator) {
+          previous = calculate(previous, currentNumber, operator);
+          current = String(previous);
+          updateDisplay();
+        }
+        operator = nextOperator;
+        shouldResetCurrent = true;
+        setHistory(`${formatNumber(previous)} ${symbolForOperator(operator)}`);
+      }
+      function equals() {
+        if (operator === null || previous === null) return;
+        const right = Number(current);
+        const result = calculate(previous, right, operator);
+        setHistory(`${formatNumber(previous)} ${symbolForOperator(operator)} ${formatNumber(right)} =`);
+        current = Number.isFinite(result) ? String(Number(result.toFixed(8))) : '0';
+        updateDisplay();
+        if (!Number.isFinite(result)) setHistory('Ой! Делить на ноль нельзя 🌈');
+        previous = null; operator = null; shouldResetCurrent = true;
+      }
+      function clearAll() {
+        current = '0'; previous = null; operator = null; shouldResetCurrent = false;
+        setHistory('Готово к новым примерам!'); updateDisplay();
+      }
+      function backspace() {
+        if (shouldResetCurrent) return;
+        current = current.length <= 1 ? '0' : current.slice(0, -1);
+        updateDisplay();
+      }
+      function toggleSign() { if (current === '0') return; current = current.startsWith('-') ? current.slice(1) : `-${current}`; updateDisplay(); }
+      function applyPercent() { current = String(Number(current) / 100); setHistory('Процент посчитан! ✨'); updateDisplay(); }
+      function applySqrt() {
+        const number = Number(current);
+        if (number < 0) { setHistory('Корень из отрицательного числа нельзя 🙈'); return; }
+        current = String(Number(Math.sqrt(number).toFixed(8)));
+        setHistory('Волшебный корень готов! 🪄');
+        updateDisplay();
+      }
+
+      document.addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLButtonElement)) return;
+        const { value, action } = target.dataset;
+        if (value !== undefined) return inputDigit(value);
+        if (!action) return;
+        if (['add', 'subtract', 'multiply', 'divide'].includes(action)) return applyOperator(action);
+        switch (action) {
+          case 'equals': return equals();
+          case 'clear': return clearAll();
+          case 'backspace': return backspace();
+          case 'toggle-sign': return toggleSign();
+          case 'percent': return applyPercent();
+          case 'sqrt': return applySqrt();
+        }
+      });
+
+      updateDisplay();
+    </script>
+  </body>
+</html>
